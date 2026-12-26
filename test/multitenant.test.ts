@@ -3,6 +3,7 @@ import { generateKeyPairSync } from 'node:crypto';
 import { SignJWT, importPKCS8 } from 'jose';
 import worker from '../src/index';
 import { TenantStore } from '../src/tenant-store';
+import { makeState } from './tenant-state';
 import { issueTicket } from '../src/ticket';
 
 const oidcIssuer = 'https://token.actions.githubusercontent.com';
@@ -10,30 +11,6 @@ const oidcAudience = 'https://approve.example.com';
 const repository = 'owner/repo';
 const sha = 'b'.repeat(40);
 const workflowRef = 'owner/repo/.github/workflows/release.yml@refs/heads/main';
-
-function makeStorage() {
-  const values = new Map<string, unknown>();
-  return {
-    get: async (key: string) => values.get(key),
-    put: async (key: string, value: unknown) => {
-      values.set(key, value);
-    },
-    delete: async (key: string) => {
-      values.delete(key);
-    },
-    transaction: async (callback: (txn: {
-      get: (key: string) => Promise<unknown>;
-      put: (key: string, value: unknown) => Promise<void>;
-    }) => Promise<void>) => {
-      await callback({
-        get: async (key: string) => values.get(key),
-        put: async (key: string, value: unknown) => {
-          values.set(key, value);
-        },
-      });
-    },
-  };
-}
 
 // Signs a token for the fixture's run; `claims` replace individual OIDC claims.
 async function signOidc(
@@ -72,7 +49,7 @@ async function makeOidcAndAppKey() {
 }
 
 function makeEnv(fixture: Awaited<ReturnType<typeof makeOidcAndAppKey>>) {
-  const store = new TenantStore({ storage: makeStorage() } as any);
+  const store = new TenantStore(makeState().state);
   const tenants = {
     idFromName: () => 'global',
     get: () => ({
